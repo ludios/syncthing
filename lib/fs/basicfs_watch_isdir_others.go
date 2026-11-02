@@ -1,4 +1,3 @@
-// Model-output: Claude Opus 5.5
 // Copyright (C) 2026 The Syncthing Authors.
 //
 // This Source Code Form is subject to the terms of the Mozilla Public

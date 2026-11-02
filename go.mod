@@ -1,4 +1,3 @@
-// Model-output: Claude Opus 5.5
 module github.com/syncthing/syncthing
 
 go 1.26.2
