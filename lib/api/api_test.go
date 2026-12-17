@@ -7,6 +7,7 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -1030,6 +1031,37 @@ func TestTokenLogin(t *testing.T) {
 		resp := tryLoadWithToken("aaaaaaa")
 		if hasSessionCookie(resp.Cookies()) {
 			t.Errorf("Unexpected session cookie for invalid token")
+		}
+	})
+
+	t.Run("Token redirect stays on this server", func(t *testing.T) {
+		t.Parallel()
+
+		// Each request target would name other.example if it were sent
+		// back as the Location: a browser reads "//other.example/" as
+		// another host, and the last one names it outright.
+		for target, want := range map[string]string{
+			"//other.example/?token=aaaaaaa&a=b":       "/other.example/?a=b",
+			"//other.example/a%2Fb?token=aaaaaaa":      "/other.example/a%2Fb",
+			"http://other.example/x?token=aaaaaaa&a=b": "/x?a=b",
+		} {
+			conn, err := net.Dial("tcp", strings.TrimPrefix(baseURL, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: syncthing.example\r\nConnection: close\r\n\r\n", target)
+			resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			conn.Close()
+			if resp.StatusCode != http.StatusTemporaryRedirect {
+				t.Errorf("GET %s: expected a redirect, got %s", target, resp.Status)
+			}
+			if loc := resp.Header.Get("Location"); loc != want {
+				t.Errorf("GET %s: expected a redirect to %s, got %q", target, want, loc)
+			}
 		}
 	})
 

@@ -228,6 +228,10 @@ func attemptBasicAuth(r *http.Request, guiCfg config.GUIConfiguration, ldapCfg c
 	return "", false
 }
 
+// tryTokenLogin handles a request that has a "token" query parameter: it
+// starts a session if the token is a valid login token, and redirects to the
+// request's path without the token, whether the token was valid or not. It
+// reports whether it wrote that redirect to w; if so, the request is done.
 func (m *basicAuthAndSessionMiddleware) tryTokenLogin(w http.ResponseWriter, r *http.Request) bool {
 	query := r.URL.Query()
 	if m.loginTokens.Consume(r.URL.Query().Get("token")) {
@@ -239,8 +243,14 @@ func (m *basicAuthAndSessionMiddleware) tryTokenLogin(w http.ResponseWriter, r *
 	if query.Has("token") {
 		query.Del("token")
 		r.URL.RawQuery = query.Encode()
-		// #nosec G710 - we're just deleting a query parameter from the url and not introducing anything untrusted
-		http.Redirect(w, r, r.URL.String(), http.StatusTemporaryRedirect)
+		// The request's path and remaining query, with the leading slashes
+		// reduced to one. A browser reads a Location that starts with "//"
+		// as naming a host, so the path of "//example.com/?token=x" must
+		// not be sent back as received. RequestURI leaves out the host of
+		// a request line such as "GET http://example.com/?token=x".
+		target := "/" + strings.TrimLeft(r.URL.RequestURI(), "/")
+		// #nosec G710 -- the target is a path on this server
+		http.Redirect(w, r, target, http.StatusTemporaryRedirect)
 		return true
 	}
 	return false
